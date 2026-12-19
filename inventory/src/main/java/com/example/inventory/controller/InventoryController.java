@@ -24,10 +24,9 @@ public class InventoryController {
         return inventoryService.getProducts();
     }
 
-    @PostMapping("/addproduct")
-    public ProductDTO addProduct(@Valid @RequestBody ProductDTO productDTO) {
-
-        return inventoryService.addProduct(productDTO);
+    @PostMapping("/addproducts")
+    public List<ProductDTO> addProducts(@Valid @RequestBody List<ProductDTO> productDTOs) {
+        return inventoryService.addProducts(productDTOs);
     }
     @PostMapping("/reserve")
     public OrderDTO reserveProducts(@RequestBody OrderDTO orderDTO) {

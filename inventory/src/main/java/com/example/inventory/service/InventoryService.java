@@ -37,9 +37,17 @@ public class InventoryService {
 
     // Add a product
     @Transactional
-    public ProductDTO addProduct(ProductDTO productDTO) {
-        Product product = productsRepo.save(productDTO.toEntity());
-        return product.toDTO();
+    public List<ProductDTO> addProducts(List<ProductDTO> productDTOs) {
+
+        List<Product> products = productDTOs.stream()
+                .map(ProductDTO::toEntity)
+                .toList();
+
+        List<Product> savedProducts = productsRepo.saveAll(products);
+
+        return savedProducts.stream()
+                .map(Product::toDTO)
+                .toList();
     }
 
     // Get all products
