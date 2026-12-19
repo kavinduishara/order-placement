@@ -5,10 +5,16 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-@NoArgsConstructor
-@AllArgsConstructor
+import java.util.List;
+
 @Getter
 @Setter
+@NoArgsConstructor
+@AllArgsConstructor
 public class OrderDTO {
+
     private Long orderId;
+    private List<RequestedProductDTO> requestedProducts;
+    private OrderStatus orderStatus;
+    private List<StockReservationResultDTO> reservationResults;
 }
