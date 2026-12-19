@@ -1,32 +1,28 @@
 package com.example.order.controller;
 
 import com.example.order.dto.OrderDTO;
-import com.example.order.kafka.KafkaConsumer;
-import com.example.order.kafka.KafkaProducer;
+import com.example.order.service.OrderService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.stereotype.Controller;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.*;
 
-@Controller
+@CrossOrigin
+@RestController
+@RequestMapping("/order")
 public class OrderController {
 
-    private final KafkaProducer kafkaProducer;
+    private final OrderService orderService;
 
-
-    OrderController(KafkaProducer kafkaProducer){
-        this.kafkaProducer=kafkaProducer;
-
-
+    OrderController(OrderService orderService){
+        this.orderService=orderService;
     }
+
     @PostMapping("/place-order")
-    public ResponseEntity<String> addOrder(@RequestBody OrderDTO orderDTO)
+    public ResponseEntity<OrderDTO> addOrder(@RequestBody OrderDTO orderDTO)
     {
-        String response=kafkaProducer.sendMessage(orderDTO);
-        return new ResponseEntity<String>(response, HttpStatus.OK);
+        return orderService.addOrder(orderDTO);
     }
+
     @GetMapping("/health")
     public ResponseEntity<String> health()
     {

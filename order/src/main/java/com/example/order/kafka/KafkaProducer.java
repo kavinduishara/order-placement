@@ -6,16 +6,18 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class KafkaProducer {
-    private final KafkaTemplate<String,OrderDTO> kafkaTemplate;
+
+    private final KafkaTemplate<String, OrderDTO> kafkaTemplate;
 
     public KafkaProducer(KafkaTemplate<String, OrderDTO> kafkaTemplate) {
         this.kafkaTemplate = kafkaTemplate;
     }
 
-    public String sendMessage(OrderDTO message) {
-
-        kafkaTemplate.send("order", "course", message);
-
-        return "Course message sent to Kafka server";
+    public void sendOrderCreated(OrderDTO order) {
+        kafkaTemplate.send(
+                "orders.created",
+                order.getOrderId().toString(),
+                order
+        );
     }
 }
