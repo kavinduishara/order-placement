@@ -9,8 +9,16 @@ import org.springframework.kafka.config.TopicBuilder;
 public class KafkaTopicConfig {
 
     @Bean
-    public NewTopic inventoryTopic() {
-        return TopicBuilder.name("inventory")
+    public NewTopic inventoryReservedTopic() {
+        return TopicBuilder.name("inventory.reserved")
+                .partitions(3)
+                .replicas(1)
+                .build();
+    }
+
+    @Bean
+    public NewTopic inventoryRejectedTopic() {
+        return TopicBuilder.name("inventory.rejected")
                 .partitions(3)
                 .replicas(1)
                 .build();

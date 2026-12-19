@@ -8,12 +8,12 @@ import org.springframework.stereotype.Service;
 public class KafkaConsumer {
 
     @KafkaListener(
-            topics = "order",
-            groupId = "group"
+            topics = "orders.created",
+            groupId = "inventory-service"
     )
-    public void receiveResponse(OrderDTO course) {
+    public void receiveResponse(OrderDTO orderDTO) {
 
-        String message = course.getOrderId() + " Got the order";
+        String message = orderDTO.getOrderId() + " Got the order";
 
         System.out.println(message);
     }
