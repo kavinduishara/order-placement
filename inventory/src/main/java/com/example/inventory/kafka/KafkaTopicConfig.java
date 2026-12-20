@@ -23,4 +23,11 @@ public class KafkaTopicConfig {
                 .replicas(1)
                 .build();
     }
+    @Bean
+    public NewTopic inventoryNotSufficientTopic() {
+        return TopicBuilder.name("inventory.not_sufficient")
+                .partitions(3)
+                .replicas(1)
+                .build();
+    }
 }

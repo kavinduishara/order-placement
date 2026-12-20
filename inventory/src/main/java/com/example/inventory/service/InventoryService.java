@@ -5,6 +5,7 @@ import com.example.inventory.entity.InventoryReservation;
 import com.example.inventory.entity.Product;
 import com.example.inventory.entity.ReservationItem;
 import com.example.inventory.dto.OrderStatus;
+import com.example.inventory.kafka.KafkaProducer;
 import com.example.inventory.repository.InventoryReservationRepo;
 import com.example.inventory.repository.ProductsRepo;
 import com.example.inventory.repository.ReservationItemRepo;
@@ -25,14 +26,17 @@ public class InventoryService {
     private final ProductsRepo productsRepo;
     private final ReservationItemRepo reservationItemRepo;
     private final InventoryReservationRepo inventoryReservationRepo;
+    private final KafkaProducer kafkaProducer;
+
 
     public InventoryService(
             ProductsRepo productsRepo,
             ReservationItemRepo reservationItemRepo,
-            InventoryReservationRepo inventoryReservationRepo) {
+            InventoryReservationRepo inventoryReservationRepo, KafkaProducer kafkaProducer) {
         this.productsRepo = productsRepo;
         this.reservationItemRepo = reservationItemRepo;
         this.inventoryReservationRepo = inventoryReservationRepo;
+        this.kafkaProducer = kafkaProducer;
     }
 
     // Add a product
@@ -168,6 +172,7 @@ public class InventoryService {
         // Do not reserve partially if any product fails.
         if (!sufficient) {
             orderDTO.setOrderStatus(OrderStatus.NOT_SUFFICIENT);
+            kafkaProducer.sendInventoryNotSufficient(orderDTO);
             return orderDTO;
         }
 
@@ -206,7 +211,11 @@ public class InventoryService {
         // Managed entities are updated automatically at transaction commit.
         productsRepo.saveAll(products.values());
 
+        System.out.println("tobe sent");
+        System.out.println(orderDTO.toString());
+
         orderDTO.setOrderStatus(OrderStatus.RESERVED);
+        kafkaProducer.sendInventoryReserved(orderDTO);
         return orderDTO;
     }
 
@@ -280,17 +289,21 @@ public class InventoryService {
     private OrderDTO handleExistingReservation(
             OrderDTO orderDTO,
             InventoryReservation reservation) {
+        System.out.println("order rejected");
 
         if (reservation.getStatus() == OrderStatus.RESERVED) {
             orderDTO.setOrderStatus(OrderStatus.RESERVED);
+            kafkaProducer.sendInventoryRejected(orderDTO);
             return orderDTO;
         }
 
         if (reservation.getStatus() == OrderStatus.RELEASED) {
+            kafkaProducer.sendInventoryRejected(orderDTO);
             throw new IllegalStateException(
                     "This order's reservation has already been released");
         }
 
+        kafkaProducer.sendInventoryRejected(orderDTO);
         throw new IllegalStateException(
                 "Order already has a reservation with status: "
                         + reservation.getStatus());
