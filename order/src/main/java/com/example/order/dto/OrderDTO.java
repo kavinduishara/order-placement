@@ -14,7 +14,9 @@ import java.util.List;
 public class OrderDTO {
 
     private Long orderId;
+    private Long UserId;
     private List<RequestedProductDTO> requestedProducts;
     private OrderStatus orderStatus;
     private List<StockReservationResultDTO> reservationResults;
+
 }

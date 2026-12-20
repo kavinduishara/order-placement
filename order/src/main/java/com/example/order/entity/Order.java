@@ -4,6 +4,7 @@ package com.example.order.entity;
 import com.example.order.dto.OrderStatus;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
+import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
@@ -15,6 +16,7 @@ import java.util.List;
 @Entity
 @Table(name = "orders")
 @Setter
+@Getter
 @NoArgsConstructor
 @AllArgsConstructor
 public class Order {
