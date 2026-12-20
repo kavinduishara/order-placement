@@ -211,9 +211,6 @@ public class InventoryService {
         // Managed entities are updated automatically at transaction commit.
         productsRepo.saveAll(products.values());
 
-        System.out.println("tobe sent");
-        System.out.println(orderDTO.toString());
-
         orderDTO.setOrderStatus(OrderStatus.RESERVED);
         kafkaProducer.sendInventoryReserved(orderDTO);
         return orderDTO;
@@ -289,7 +286,6 @@ public class InventoryService {
     private OrderDTO handleExistingReservation(
             OrderDTO orderDTO,
             InventoryReservation reservation) {
-        System.out.println("order rejected");
 
         if (reservation.getStatus() == OrderStatus.RESERVED) {
             orderDTO.setOrderStatus(OrderStatus.RESERVED);
