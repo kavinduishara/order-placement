@@ -1,11 +1,11 @@
 package com.example.inventory.dto;
 
+import com.example.inventory.enums.OrderStatus;
 import lombok.*;
 
 import java.util.List;
 
-@Getter
-@Setter
+@Data
 @NoArgsConstructor
 @AllArgsConstructor
 public class OrderDTO {

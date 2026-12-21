@@ -4,7 +4,7 @@ import com.example.inventory.dto.*;
 import com.example.inventory.entity.InventoryReservation;
 import com.example.inventory.entity.Product;
 import com.example.inventory.entity.ReservationItem;
-import com.example.inventory.dto.OrderStatus;
+import com.example.inventory.enums.OrderStatus;
 import com.example.inventory.kafka.KafkaProducer;
 import com.example.inventory.repository.InventoryReservationRepo;
 import com.example.inventory.repository.ProductsRepo;

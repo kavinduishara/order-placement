@@ -1,6 +1,6 @@
 package com.example.inventory.entity;
 
-import com.example.inventory.dto.OrderStatus;
+import com.example.inventory.enums.OrderStatus;
 import jakarta.persistence.*;
 import lombok.*;
 

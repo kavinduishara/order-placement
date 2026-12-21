@@ -1,14 +1,11 @@
 package com.example.order.service;
 
 import com.example.order.dto.OrderDTO;
-import com.example.order.dto.OrderStatus;
+import com.example.order.enums.OrderStatus;
 import com.example.order.entity.Order;
 import com.example.order.entity.OrderItem;
 import com.example.order.kafka.KafkaProducer;
-import com.example.order.repository.OrderItemRepo;
 import com.example.order.repository.OrderRepo;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
