@@ -13,7 +13,7 @@ import com.example.inventory.kafka.KafkaProducer;
 import com.example.inventory.repository.InventoryReservationRepo;
 import com.example.inventory.repository.ProductsRepo;
 import com.example.inventory.repository.ReservationItemRepo;
-
+import jakarta.persistence.EntityNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -55,6 +55,39 @@ public class InventoryService {
 
         return productsRepo.saveAll(products)
                 .stream()
+                .map(Product::toDTO)
+                .toList();
+    }
+
+    @Transactional
+    public List<ProductDTO> patchProducts(List<ProductDTO> productDTOs) {
+
+        List<Product> updatedProducts = new ArrayList<>();
+
+        for (ProductDTO dto : productDTOs) {
+
+            Product product = productsRepo.findById(dto.getId())
+                    .orElseThrow(() ->
+                            new EntityNotFoundException(
+                                    "Product not found: " + dto.getId()
+                            ));
+
+            if (dto.getName() != null) {
+                product.setName(dto.getName());
+            }
+
+            if (dto.getUnitPrice() != null) {
+                product.setUnitPrice(dto.getUnitPrice());
+            }
+
+            if (dto.getAvailableQuantity() != null) {
+                product.setAvailableQuantity(product.getAvailableQuantity()+dto.getAvailableQuantity());
+            }
+
+            updatedProducts.add(product);
+        }
+
+        return updatedProducts.stream()
                 .map(Product::toDTO)
                 .toList();
     }
@@ -254,11 +287,7 @@ public class InventoryService {
                 new TransactionSynchronization() {
                     @Override
                     public void afterCommit() {
-                        if (result.getStatus() == OrderStatus.RESERVED) {
-                            kafkaProducer.sendInventoryReserved(result);
-                        } else {
-                            kafkaProducer.sendInventoryNotSufficient(result);
-                        }
+                        kafkaProducer.sendInventoryReserved(result);
                     }
                 });
     }

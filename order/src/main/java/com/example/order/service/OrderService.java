@@ -1,29 +1,33 @@
 package com.example.order.service;
 
 import com.example.order.dto.OrderDTO;
+import com.example.order.dto.RequestedProductDTO;
+import com.example.order.dto.StockReservationResultDTO;
 import com.example.order.enums.OrderStatus;
 import com.example.order.entity.Order;
 import com.example.order.entity.OrderItem;
+import com.example.order.event.InventoryReservationResultEvent;
 import com.example.order.event.OrderCreatedEvent;
 import com.example.order.event.OrderItemEvent;
+import com.example.order.event.ReservedItemEvent;
 import com.example.order.kafka.KafkaProducer;
 import com.example.order.repository.OrderRepo;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-
+import java.util.Optional;
 @Service
+@RequiredArgsConstructor
 public class OrderService {
 
     private final KafkaProducer kafkaProducer;
     private final OrderRepo orderRepo;
 
-    OrderService(KafkaProducer kafkaProducer, OrderRepo orderRepo){
-        this.kafkaProducer=kafkaProducer;
-        this.orderRepo = orderRepo;
-    }
-    public OrderDTO addOrder(OrderDTO orderDTO)
-    {
+    @Transactional
+    public OrderDTO addOrder(OrderDTO orderDTO) {
+
         Order order = new Order();
 
         order.setUserId(orderDTO.getUserId());
@@ -34,35 +38,85 @@ public class OrderService {
                 .map(itemDTO -> {
                     OrderItem item = new OrderItem();
                     item.setProductId(itemDTO.getProductId());
-                    item.setQuantity(itemDTO.getQuantity());
+                    item.setRequestedQuantity(itemDTO.getQuantity());
                     item.setOrder(order);
                     return item;
-                })
-                .toList();
-        List<OrderItemEvent> itemEventList = orderDTO.getRequestedProducts()
-                .stream()
-                .map(itemDTO -> {
-                    OrderItemEvent itemEvent = new OrderItemEvent();
-                    itemEvent.setProductId(itemDTO.getProductId());
-                    itemEvent.setQuantity(itemDTO.getQuantity());
-                    return itemEvent;
                 })
                 .toList();
 
         order.setItems(items);
 
         Order savedOrder = orderRepo.save(order);
+
+        List<OrderItemEvent> itemEvents = orderDTO.getRequestedProducts()
+                .stream()
+                .map(RequestedProductDTO::toEvent)
+                .toList();
+
+        OrderCreatedEvent event = new OrderCreatedEvent(
+                savedOrder.getId(),
+                savedOrder.getUserId(),
+                itemEvents
+        );
+
+        kafkaProducer.sendOrderCreated(event);
+
         orderDTO.setOrderId(savedOrder.getId());
         orderDTO.setOrderStatus(savedOrder.getStatus());
 
-        OrderCreatedEvent orderCreatedEvent=new OrderCreatedEvent(
-                savedOrder.getId(),
-                savedOrder.getUserId(),
-                itemEventList
-        );
-
-        kafkaProducer.sendOrderCreated(orderCreatedEvent);
         return orderDTO;
     }
 
+    @Transactional
+    public void saveOrder(InventoryReservationResultEvent event) {
+
+        Order order = orderRepo.findById(event.getOrderId())
+                .orElseThrow(() ->
+                        new IllegalArgumentException("Order not found"));
+
+        order.setStatus(event.getStatus());
+
+        List<OrderItem> items = event.getItems()
+                .stream()
+                .map(item -> item.toEntity(order))
+                .toList();
+
+        order.setItems(items);
+    }
+
+    @Transactional(readOnly = true)
+    public OrderDTO getOrderById(Long id) {
+
+        Order order = orderRepo.findById(id)
+                .orElseThrow(() ->
+                        new IllegalArgumentException("Order not found"));
+
+        System.out.println(order.getId());
+
+        List<RequestedProductDTO> requestedProducts = order.getItems()
+                .stream()
+                .map(item -> new RequestedProductDTO(
+                        item.getProductId(),
+                        item.getRequestedQuantity()
+                ))
+                .toList();
+
+        List<StockReservationResultDTO> reservationResults = order.getItems()
+                .stream()
+                .map(item -> new StockReservationResultDTO(
+                        item.getProductId(),
+                        item.getRequestedQuantity(),
+                        item.getAvailableQuantity(),
+                        item.isSufficient()
+                ))
+                .toList();
+
+        return new OrderDTO(
+                order.getId(),
+                order.getUserId(),
+                requestedProducts,
+                order.getStatus(),
+                reservationResults
+        );
+    }
 }

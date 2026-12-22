@@ -6,10 +6,8 @@ import lombok.*;
 @NoArgsConstructor
 @AllArgsConstructor
 public class StockReservationResultDTO {
-
     private Long productId;
     private Integer requestedQuantity;
     private Integer availableQuantity;
     private boolean sufficient;
-    private String message;
 }

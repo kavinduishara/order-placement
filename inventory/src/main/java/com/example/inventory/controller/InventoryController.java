@@ -19,7 +19,7 @@ public class InventoryController {
         this.inventoryService = inventoryService;
     }
 
-    @GetMapping("/getallbils")
+    @GetMapping("/getallproducts")
     public List<ProductDTO> getAllProducts() {
         return inventoryService.getProducts();
     }
@@ -29,9 +29,15 @@ public class InventoryController {
         return inventoryService.addProducts(productDTOs);
     }
 
-    @PostMapping("/cancel")
-    public String cancelOrder(@RequestBody OrderDTO orderDTO) {
-
-        return inventoryService.cancelReservation(orderDTO.getOrderId());
+    @PatchMapping("/patchproducts")
+    public List<ProductDTO> patchProducts(@Valid @RequestBody List<ProductDTO> productDTOs) {
+        return inventoryService.patchProducts(productDTOs);
     }
+
+    @PostMapping("/cancel/{id}")
+    public String cancelOrder(@PathVariable Long id) {
+        return inventoryService.cancelReservation(id);
+    }
+
+
 }

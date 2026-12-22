@@ -13,23 +13,9 @@ public class KafkaProducer {
         this.kafkaTemplate = kafkaTemplate;
     }
 
-    public void sendInventoryNotSufficient(InventoryReservationResultEvent inventoryReservationResultEvent) {
-        kafkaTemplate.send(
-                "inventory.not_sufficient",
-                inventoryReservationResultEvent.toString(),
-                inventoryReservationResultEvent
-        );
-    }
     public void sendInventoryReserved(InventoryReservationResultEvent inventoryReservationResultEvent) {
         kafkaTemplate.send(
                 "inventory.reserved",
-                inventoryReservationResultEvent.toString(),
-                inventoryReservationResultEvent
-        );
-    }
-    public void sendInventoryRejected(InventoryReservationResultEvent inventoryReservationResultEvent) {
-        kafkaTemplate.send(
-                "inventory.rejected",
                 inventoryReservationResultEvent.toString(),
                 inventoryReservationResultEvent
         );

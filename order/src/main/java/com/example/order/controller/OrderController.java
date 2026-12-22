@@ -23,6 +23,11 @@ public class OrderController {
         return new ResponseEntity<>(orderService.addOrder(orderDTO), HttpStatus.ACCEPTED);
     }
 
+    @GetMapping("/get/{id}")
+    public OrderDTO getOrder(@PathVariable Long id) {
+        return orderService.getOrderById(id);
+    }
+
     @GetMapping("/health")
     public ResponseEntity<String> health()
     {
