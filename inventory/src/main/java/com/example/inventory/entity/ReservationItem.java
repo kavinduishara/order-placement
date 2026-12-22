@@ -30,9 +30,4 @@ public class ReservationItem {
     @Column(nullable = false)
     private Integer quantity;
 
-    public ReservationItem(InventoryReservation reservation, Long productId, Integer quantity) {
-        this.reservation = reservation;
-        this.productId = productId;
-        this.quantity = quantity;
-    }
 }

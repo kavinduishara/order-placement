@@ -5,13 +5,20 @@ import com.example.inventory.entity.InventoryReservation;
 import com.example.inventory.entity.Product;
 import com.example.inventory.entity.ReservationItem;
 import com.example.inventory.enums.OrderStatus;
+import com.example.inventory.event.InventoryReservationResultEvent;
+import com.example.inventory.event.OrderCreatedEvent;
+import com.example.inventory.event.OrderItemEvent;
+import com.example.inventory.event.ReservedItemEvent;
 import com.example.inventory.kafka.KafkaProducer;
 import com.example.inventory.repository.InventoryReservationRepo;
 import com.example.inventory.repository.ProductsRepo;
 import com.example.inventory.repository.ReservationItemRepo;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -28,28 +35,26 @@ public class InventoryService {
     private final InventoryReservationRepo inventoryReservationRepo;
     private final KafkaProducer kafkaProducer;
 
-
     public InventoryService(
             ProductsRepo productsRepo,
             ReservationItemRepo reservationItemRepo,
-            InventoryReservationRepo inventoryReservationRepo, KafkaProducer kafkaProducer) {
+            InventoryReservationRepo inventoryReservationRepo,
+            KafkaProducer kafkaProducer) {
         this.productsRepo = productsRepo;
         this.reservationItemRepo = reservationItemRepo;
         this.inventoryReservationRepo = inventoryReservationRepo;
         this.kafkaProducer = kafkaProducer;
     }
 
-    // Add a product
+    // Add products
     @Transactional
     public List<ProductDTO> addProducts(List<ProductDTO> productDTOs) {
-
         List<Product> products = productDTOs.stream()
                 .map(ProductDTO::toEntity)
                 .toList();
 
-        List<Product> savedProducts = productsRepo.saveAll(products);
-
-        return savedProducts.stream()
+        return productsRepo.saveAll(products)
+                .stream()
                 .map(Product::toDTO)
                 .toList();
     }
@@ -63,157 +68,86 @@ public class InventoryService {
                 .toList();
     }
 
-    // Reserve stock for an order
-    @Transactional
-    public OrderDTO reserveProducts(OrderDTO orderDTO) {
+    // Reserve stock for an order (all or nothing, safe to call twice)
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public InventoryReservationResultEvent reserveProducts(OrderCreatedEvent event) {
 
-        if (orderDTO.getOrderId() == null) {
+        Long orderId = event.getOrderId();
+        if (orderId == null) {
             throw new IllegalArgumentException("Order ID is required");
         }
 
-        List<RequestedProductDTO> requestedProducts =
-                orderDTO.getRequestedProducts();
+        Map<Long, Integer> quantities = aggregateQuantities(event.getItems());
 
-        if (requestedProducts == null || requestedProducts.isEmpty()) {
-            throw new IllegalArgumentException(
-                    "At least one product is required");
-        }
-
-        // Aggregate duplicate product IDs and validate quantities.
-        // TreeMap also gives a consistent product-locking order.
-        Map<Long, Integer> quantities = new TreeMap<>();
-
-        for (RequestedProductDTO requested : requestedProducts) {
-            if (requested.getProductId() == null
-                    || requested.getProductId() <= 0
-                    || requested.getQuantity() == null
-                    || requested.getQuantity() <= 0) {
-                throw new IllegalArgumentException(
-                        "Valid product IDs and positive quantities are required");
-            }
-
-            quantities.merge(
-                    requested.getProductId(),
-                    requested.getQuantity(),
-                    Math::addExact
-            );
-        }
-
-        // Quick duplicate check.
         Optional<InventoryReservation> existing =
-                inventoryReservationRepo.findByOrderId(orderDTO.getOrderId());
-
+                inventoryReservationRepo.findByOrderId(orderId);
         if (existing.isPresent()) {
-            return handleExistingReservation(orderDTO, existing.get());
+            return handleExistingReservation(existing.get());
         }
 
-        // Lock all existing products in a consistent order.
+        // Lock products in ascending ID order (TreeMap) to avoid deadlocks.
         Map<Long, Product> products = new LinkedHashMap<>();
-
         for (Long productId : quantities.keySet()) {
             productsRepo.findByIdForUpdate(productId)
                     .ifPresent(product -> products.put(productId, product));
         }
 
-        // Recheck after acquiring product locks.
-        // Another request might have processed this order while we waited.
-        existing = inventoryReservationRepo.findByOrderId(
-                orderDTO.getOrderId());
-
+        // Another transaction may have handled this order while we waited.
+        existing = inventoryReservationRepo.findByOrderId(orderId);
         if (existing.isPresent()) {
-            return handleExistingReservation(orderDTO, existing.get());
+            return handleExistingReservation(existing.get());
         }
 
-        // Check all requested quantities before changing any stock.
-        List<StockReservationResultDTO> results = new ArrayList<>();
+        // Check every item before changing any stock.
+        List<ReservedItemEvent> results = new ArrayList<>();
         boolean sufficient = true;
 
         for (Map.Entry<Long, Integer> entry : quantities.entrySet()) {
-            Long productId = entry.getKey();
-            Integer requestedQuantity = entry.getValue();
-
-            Product product = products.get(productId);
-
-            if (product == null) {
-                results.add(new StockReservationResultDTO(
-                        productId,
-                        requestedQuantity,
-                        0,
-                        false,
-                        "Product not found"
-                ));
-
-                sufficient = false;
-                continue;
-            }
-
-            Integer availableQuantity = product.getAvailableQuantity();
-
-            boolean available = availableQuantity != null
-                    && availableQuantity >= requestedQuantity;
-
-            results.add(new StockReservationResultDTO(
-                    productId,
-                    requestedQuantity,
-                    availableQuantity,
-                    available,
-                    available
-                            ? "Stock available"
-                            : "Insufficient stock"
-            ));
-
-            if (!available) {
-                sufficient = false;
-            }
-        }
-
-        orderDTO.setReservationResults(results);
-
-        // Do not reserve partially if any product fails.
-        if (!sufficient) {
-            orderDTO.setOrderStatus(OrderStatus.NOT_SUFFICIENT);
-            kafkaProducer.sendInventoryNotSufficient(orderDTO);
-            return orderDTO;
-        }
-
-        // Create the reservation before changing stock.
-        // The database must enforce UNIQUE(order_id).
-        InventoryReservation reservation =
-                InventoryReservation.builder()
-                        .orderId(orderDTO.getOrderId())
-                        .status(OrderStatus.RESERVED)
-                        .build();
-
-        reservation = inventoryReservationRepo.saveAndFlush(reservation);
-
-        // Save the quantities needed to restore stock on cancellation.
-        List<ReservationItem> items = new ArrayList<>();
-
-        for (Map.Entry<Long, Integer> entry : quantities.entrySet()) {
-            items.add(ReservationItem.builder()
-                    .reservation(reservation)
-                    .productId(entry.getKey())
-                    .quantity(entry.getValue())
-                    .build());
-        }
-
-        reservationItemRepo.saveAll(items);
-
-        // Deduct stock only after every product passes validation.
-        for (Map.Entry<Long, Integer> entry : quantities.entrySet()) {
             Product product = products.get(entry.getKey());
+            int stock = stockOf(product);
+            boolean available = product != null && stock >= entry.getValue();
 
-            product.setAvailableQuantity(
-                    product.getAvailableQuantity() - entry.getValue()
-            );
+            String message = product == null ? "Product not found"
+                    : available ? "Stock available"
+                    : "Insufficient stock";
+
+            results.add(new ReservedItemEvent(
+                    entry.getKey(), entry.getValue(), stock, available, message));
+
+            sufficient &= available;
         }
 
-        // Managed entities are updated automatically at transaction commit.
-        productsRepo.saveAll(products.values());
+        OrderStatus status = sufficient
+                ? OrderStatus.RESERVED
+                : OrderStatus.NOT_SUFFICIENT;
 
-        orderDTO.setOrderStatus(OrderStatus.RESERVED);
-        kafkaProducer.sendInventoryReserved(orderDTO);
-        return orderDTO;
+        // Record the outcome, including rejections, so a redelivered event
+        // gets the same answer. Requires UNIQUE(order_id).
+        InventoryReservation reservation = inventoryReservationRepo.saveAndFlush(
+                InventoryReservation.builder()
+                        .orderId(orderId)
+                        .status(status)
+                        .build());
+
+        reservationItemRepo.saveAll(quantities.entrySet().stream()
+                .map(entry -> ReservationItem.builder()
+                        .reservation(reservation)
+                        .productId(entry.getKey())
+                        .quantity(entry.getValue())
+                        .build())
+                .toList());
+
+        if (sufficient) {
+            // Managed entities are flushed automatically at commit.
+            quantities.forEach((productId, quantity) -> {
+                Product product = products.get(productId);
+                product.setAvailableQuantity(product.getAvailableQuantity() - quantity);
+            });
+        }
+
+        InventoryReservationResultEvent result = buildResult(orderId, status, results);
+        publishAfterCommit(result);
+        return result;
     }
 
     // Cancel a reservation and restore its stock
@@ -225,83 +159,113 @@ public class InventoryService {
                         .orElseThrow(() -> new IllegalArgumentException(
                                 "Reservation not found for order: " + orderId));
 
-        // Prevent restoring the same stock twice.
         if (reservation.getStatus() == OrderStatus.RELEASED) {
             return "Reservation already cancelled";
         }
 
+        if (reservation.getStatus() == OrderStatus.NOT_SUFFICIENT) {
+            return "No stock was reserved for this order";
+        }
+
         if (reservation.getStatus() != OrderStatus.RESERVED) {
             throw new IllegalStateException(
-                    "Cannot cancel reservation with status: "
-                            + reservation.getStatus());
+                    "Cannot cancel reservation with status: " + reservation.getStatus());
         }
 
-        List<ReservationItem> items =
-                reservationItemRepo.findByReservation_Id(reservation.getId());
-
-        // Aggregate and sort product IDs to reduce deadlock risk.
         Map<Long, Integer> quantitiesToRestore = new TreeMap<>();
-
-        for (ReservationItem item : items) {
+        for (ReservationItem item :
+                reservationItemRepo.findByReservation_Id(reservation.getId())) {
             quantitiesToRestore.merge(
-                    item.getProductId(),
-                    item.getQuantity(),
-                    Math::addExact
-            );
+                    item.getProductId(), item.getQuantity(), Math::addExact);
         }
 
-        Map<Long, Product> productsToUpdate = new LinkedHashMap<>();
-
-        // Lock products before restoring stock.
-        for (Long productId : quantitiesToRestore.keySet()) {
+        // TreeMap iteration keeps the same lock order as reserveProducts.
+        quantitiesToRestore.forEach((productId, quantity) -> {
             Product product = productsRepo.findByIdForUpdate(productId)
                     .orElseThrow(() -> new IllegalStateException(
                             "Product not found: " + productId));
 
-            productsToUpdate.put(productId, product);
-        }
+            product.setAvailableQuantity(Math.addExact(stockOf(product), quantity));
+        });
 
-        // Restore stock.
-        for (Map.Entry<Long, Integer> entry
-                : quantitiesToRestore.entrySet()) {
-
-            Product product = productsToUpdate.get(entry.getKey());
-
-            product.setAvailableQuantity(
-                    Math.addExact(
-                            product.getAvailableQuantity(),
-                            entry.getValue()
-                    )
-            );
-        }
-
-        productsRepo.saveAll(productsToUpdate.values());
-
-        // Mark released in the same transaction as the stock restoration.
         reservation.setStatus(OrderStatus.RELEASED);
-
         return "Reservation cancelled successfully";
     }
 
-    private OrderDTO handleExistingReservation(
-            OrderDTO orderDTO,
+    // Merge duplicate product IDs and validate the request.
+    private Map<Long, Integer> aggregateQuantities(List<OrderItemEvent> items) {
+        if (items == null || items.isEmpty()) {
+            throw new IllegalArgumentException("At least one product is required");
+        }
+
+        Map<Long, Integer> quantities = new TreeMap<>();
+        for (OrderItemEvent item : items) {
+            if (item == null
+                    || item.getProductId() == null || item.getProductId() <= 0
+                    || item.getQuantity() == null || item.getQuantity() <= 0) {
+                throw new IllegalArgumentException(
+                        "Valid product IDs and positive quantities are required");
+            }
+            quantities.merge(item.getProductId(), item.getQuantity(), Math::addExact);
+        }
+        return quantities;
+    }
+
+    // Duplicate order event: repeat the original outcome, never touch stock.
+    private InventoryReservationResultEvent handleExistingReservation(
             InventoryReservation reservation) {
 
-        if (reservation.getStatus() == OrderStatus.RESERVED) {
-            orderDTO.setOrderStatus(OrderStatus.RESERVED);
-            kafkaProducer.sendInventoryRejected(orderDTO);
-            return orderDTO;
-        }
+        OrderStatus status = reservation.getStatus();
+        boolean reserved = status == OrderStatus.RESERVED;
 
-        if (reservation.getStatus() == OrderStatus.RELEASED) {
-            kafkaProducer.sendInventoryRejected(orderDTO);
-            throw new IllegalStateException(
-                    "This order's reservation has already been released");
-        }
+        List<ReservedItemEvent> items = reservationItemRepo
+                .findByReservation_Id(reservation.getId())
+                .stream()
+                .map(item -> new ReservedItemEvent(
+                        item.getProductId(),
+                        item.getQuantity(),
+                        stockOf(productsRepo.findById(item.getProductId()).orElse(null)),
+                        reserved,
+                        "Order already processed with status: " + status))
+                .toList();
 
-        kafkaProducer.sendInventoryRejected(orderDTO);
-        throw new IllegalStateException(
-                "Order already has a reservation with status: "
-                        + reservation.getStatus());
+        InventoryReservationResultEvent result =
+                buildResult(reservation.getOrderId(), status, items);
+
+        // A released order is a stale duplicate, so nothing is published.
+        if (reserved || status == OrderStatus.NOT_SUFFICIENT) {
+            publishAfterCommit(result);
+        }
+        return result;
+    }
+
+    private InventoryReservationResultEvent buildResult(
+            Long orderId, OrderStatus status, List<ReservedItemEvent> items) {
+        InventoryReservationResultEvent result = new InventoryReservationResultEvent();
+        result.setOrderId(orderId);
+        result.setStatus(status);
+        result.setItems(items);
+        return result;
+    }
+
+    // Publish only once the database changes are really committed.
+    private void publishAfterCommit(InventoryReservationResultEvent result) {
+        TransactionSynchronizationManager.registerSynchronization(
+                new TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        if (result.getStatus() == OrderStatus.RESERVED) {
+                            kafkaProducer.sendInventoryReserved(result);
+                        } else {
+                            kafkaProducer.sendInventoryNotSufficient(result);
+                        }
+                    }
+                });
+    }
+
+    private static int stockOf(Product product) {
+        return product == null || product.getAvailableQuantity() == null
+                ? 0
+                : product.getAvailableQuantity();
     }
 }

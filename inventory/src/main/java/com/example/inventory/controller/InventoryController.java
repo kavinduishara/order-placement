@@ -28,11 +28,7 @@ public class InventoryController {
     public List<ProductDTO> addProducts(@Valid @RequestBody List<ProductDTO> productDTOs) {
         return inventoryService.addProducts(productDTOs);
     }
-    @PostMapping("/reserve")
-    public OrderDTO reserveProducts(@RequestBody OrderDTO orderDTO) {
 
-        return inventoryService.reserveProducts(orderDTO);
-    }
     @PostMapping("/cancel")
     public String cancelOrder(@RequestBody OrderDTO orderDTO) {
 

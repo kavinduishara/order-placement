@@ -20,8 +20,7 @@ public class OrderController {
     @PostMapping("/place-order")
     public ResponseEntity<OrderDTO> addOrder(@RequestBody OrderDTO orderDTO)
     {
-        orderService.addOrder(orderDTO);
-        return new ResponseEntity<>(orderDTO, HttpStatus.ACCEPTED);
+        return new ResponseEntity<>(orderService.addOrder(orderDTO), HttpStatus.ACCEPTED);
     }
 
     @GetMapping("/health")

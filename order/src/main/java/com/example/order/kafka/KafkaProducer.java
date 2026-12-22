@@ -1,23 +1,24 @@
 package com.example.order.kafka;
 
-import com.example.order.dto.OrderDTO;
+
+import com.example.order.event.OrderCreatedEvent;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
 
 @Service
 public class KafkaProducer {
 
-    private final KafkaTemplate<String, OrderDTO> kafkaTemplate;
+    private final KafkaTemplate<String, OrderCreatedEvent> kafkaTemplate;
 
-    public KafkaProducer(KafkaTemplate<String, OrderDTO> kafkaTemplate) {
+    public KafkaProducer(KafkaTemplate<String, OrderCreatedEvent> kafkaTemplate) {
         this.kafkaTemplate = kafkaTemplate;
     }
 
-    public void sendOrderCreated(OrderDTO order) {
+    public void sendOrderCreated(OrderCreatedEvent orderCreatedEvent) {
         kafkaTemplate.send(
                 "orders.created",
-                order.getOrderId().toString(),
-                order
+                orderCreatedEvent.getOrderId().toString(),
+                orderCreatedEvent
         );
     }
 }

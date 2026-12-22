@@ -1,6 +1,7 @@
 package com.example.inventory.kafka;
 
 import com.example.inventory.dto.OrderDTO;
+import com.example.inventory.event.OrderCreatedEvent;
 import com.example.inventory.service.InventoryService;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Service;
@@ -17,8 +18,8 @@ public class KafkaConsumer {
             topics = "orders.created",
             groupId = "inventory-service"
     )
-    public void receiveResponse(OrderDTO orderDTO) {
-        System.out.println(orderDTO.getOrderId() + " Got the order");
-        inventoryService.reserveProducts(orderDTO);
+    public void receiveResponse(OrderCreatedEvent orderCreatedEvent) {
+        System.out.println(orderCreatedEvent.toString()+ " Got the order");
+        inventoryService.reserveProducts(orderCreatedEvent);
     }
 }

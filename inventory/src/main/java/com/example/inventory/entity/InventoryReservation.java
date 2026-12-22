@@ -5,6 +5,8 @@ import jakarta.persistence.*;
 import lombok.*;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "inventory_reservations")
@@ -28,6 +30,12 @@ public class InventoryReservation {
 
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
+
+    @OneToMany(
+            mappedBy = "reservation",
+            cascade = CascadeType.ALL
+    )
+    private List<ReservationItem> items = new ArrayList<>();
 
     @PrePersist
     protected void onCreate() {

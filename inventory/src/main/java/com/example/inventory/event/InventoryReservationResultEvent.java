@@ -1,9 +1,11 @@
 package com.example.inventory.event;
 
-import com.example.order.enums.OrderStatus;
+import com.example.inventory.enums.OrderStatus;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import java.util.List;
+
 
 @Data
 @NoArgsConstructor

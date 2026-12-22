@@ -10,14 +10,9 @@ import java.math.BigDecimal;
 @NoArgsConstructor
 @AllArgsConstructor
 public class ReservedItemEvent {
-
     private Long productId;
-
-    private String productName;
-
-    private BigDecimal unitPrice;
-
-    private Integer quantity;
-
-    private BigDecimal subtotal;
+    private Integer requestedQuantity;
+    private Integer availableQuantity;
+    private boolean sufficient;
+    private String message;
 }

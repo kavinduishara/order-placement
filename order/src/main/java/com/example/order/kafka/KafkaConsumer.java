@@ -1,6 +1,7 @@
 package com.example.order.kafka;
 
 import com.example.order.dto.OrderDTO;
+import com.example.order.event.InventoryReservationResultEvent;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Service;
 
@@ -11,21 +12,21 @@ public class KafkaConsumer {
             topics = "inventory.reserved",
             groupId = "order-service"
     )
-    public void receiveResponse(OrderDTO orderDTO) {
-        System.out.println(orderDTO.getOrderId().toString()+" received");
+    public void receiveResponse(InventoryReservationResultEvent inventoryReservationResultEvent) {
+        System.out.println(inventoryReservationResultEvent.toString()+" received");
     }
     @KafkaListener(
             topics = "inventory.not_sufficient",
             groupId = "order-service"
     )
-    public void receiveNotSufficient(OrderDTO orderDTO) {
-        System.out.println(orderDTO.getOrderId().toString()+" received");
+    public void receiveNotSufficient(InventoryReservationResultEvent inventoryReservationResultEvent) {
+        System.out.println(inventoryReservationResultEvent.toString()+" received");
     }
     @KafkaListener(
             topics = "inventory.rejected",
             groupId = "order-service"
     )
-    public void receiveRejected(OrderDTO orderDTO) {
-        System.out.println(orderDTO.getOrderId().toString()+" rejected");
+    public void receiveRejected(InventoryReservationResultEvent inventoryReservationResultEvent) {
+        System.out.println(inventoryReservationResultEvent.toString()+" rejected");
     }
 }
