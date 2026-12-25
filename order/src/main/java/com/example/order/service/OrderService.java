@@ -17,7 +17,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
 @Service
 @RequiredArgsConstructor
 public class OrderService {
@@ -59,29 +63,32 @@ public class OrderService {
                 itemEvents
         );
 
-        kafkaProducer.sendOrderCreated(event);
+
 
         orderDTO.setOrderId(savedOrder.getId());
         orderDTO.setOrderStatus(savedOrder.getStatus());
+        kafkaProducer.sendOrderCreated(event);
 
         return orderDTO;
     }
 
     @Transactional
     public void saveOrder(InventoryReservationResultEvent event) {
-
         Order order = orderRepo.findById(event.getOrderId())
-                .orElseThrow(() ->
-                        new IllegalArgumentException("Order not found"));
+                .orElseThrow(() -> new IllegalArgumentException("Order not found"));
 
         order.setStatus(event.getStatus());
 
-        List<OrderItem> items = event.getItems()
-                .stream()
-                .map(item -> item.toEntity(order))
-                .toList();
+        Map<Long, ReservedItemEvent> results = event.getItems().stream()
+                .collect(Collectors.toMap(ReservedItemEvent::getProductId, Function.identity()));
 
-        order.setItems(items);
+        order.getItems().forEach(item -> {
+            ReservedItemEvent result = results.get(item.getProductId());
+            if (result != null) {
+                item.setAvailableQuantity(result.getAvailableQuantity());
+                item.setSufficient(result.isSufficient());
+            }
+        });
     }
 
     @Transactional(readOnly = true)
