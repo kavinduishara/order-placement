@@ -94,8 +94,16 @@ public class InventoryService {
 
     // Get all products
     @Transactional(readOnly = true)
-    public List<ProductDTO> getProducts() {
+    public List<ProductDTO> getAllProducts() {
         return productsRepo.findAll()
+                .stream()
+                .map(Product::toDTO)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<ProductDTO> getProducts(List<Long> productIds) {
+        return productsRepo.findAllById(productIds)
                 .stream()
                 .map(Product::toDTO)
                 .toList();

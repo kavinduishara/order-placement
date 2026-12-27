@@ -1,6 +1,7 @@
 package com.example.order.controller;
 
-import com.example.order.dto.OrderDTO;
+import com.example.order.dto.CreateOrderRequest;
+import com.example.order.dto.OrderResponseDTO;
 import com.example.order.service.OrderService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -18,13 +19,13 @@ public class OrderController {
     }
 
     @PostMapping("/place-order")
-    public ResponseEntity<OrderDTO> addOrder(@RequestBody OrderDTO orderDTO)
+    public ResponseEntity<CreateOrderRequest> addOrder(@RequestBody CreateOrderRequest createOrderRequest)
     {
-        return new ResponseEntity<>(orderService.addOrder(orderDTO), HttpStatus.ACCEPTED);
+        return new ResponseEntity<>(orderService.addOrder(createOrderRequest), HttpStatus.ACCEPTED);
     }
 
     @GetMapping("/get/{id}")
-    public OrderDTO getOrder(@PathVariable Long id) {
+    public OrderResponseDTO getOrder(@PathVariable Long id) {
         return orderService.getOrderById(id);
     }
 

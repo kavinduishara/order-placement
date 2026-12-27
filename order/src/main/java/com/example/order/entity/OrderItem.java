@@ -1,7 +1,5 @@
 package com.example.order.entity;
 
-import com.example.order.dto.OrderDTO;
-import com.example.order.dto.ProductDTO;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Getter;

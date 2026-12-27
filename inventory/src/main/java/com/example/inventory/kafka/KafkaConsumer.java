@@ -1,6 +1,5 @@
 package com.example.inventory.kafka;
 
-import com.example.inventory.dto.OrderDTO;
 import com.example.inventory.event.OrderCreatedEvent;
 import com.example.inventory.service.InventoryService;
 import org.springframework.kafka.annotation.KafkaListener;

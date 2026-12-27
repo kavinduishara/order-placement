@@ -1,7 +1,6 @@
 
 package com.example.inventory.controller;
 
-import com.example.inventory.dto.OrderDTO;
 import com.example.inventory.dto.ProductDTO;
 import com.example.inventory.service.InventoryService;
 import jakarta.validation.Valid;
@@ -21,7 +20,7 @@ public class InventoryController {
 
     @GetMapping("/getallproducts")
     public List<ProductDTO> getAllProducts() {
-        return inventoryService.getProducts();
+        return inventoryService.getAllProducts();
     }
 
     @PostMapping("/addproducts")
@@ -32,6 +31,11 @@ public class InventoryController {
     @PatchMapping("/patchproducts")
     public List<ProductDTO> patchProducts(@Valid @RequestBody List<ProductDTO> productDTOs) {
         return inventoryService.patchProducts(productDTOs);
+    }
+
+    @PostMapping("/getproducts")
+    public List<ProductDTO> getProducts(@Valid @RequestBody List<Long> productIds) {
+        return inventoryService.getProducts(productIds);
     }
 
     @PostMapping("/cancel/{id}")

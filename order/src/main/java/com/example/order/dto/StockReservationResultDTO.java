@@ -8,6 +8,6 @@ import lombok.*;
 public class StockReservationResultDTO {
     private Long productId;
     private Integer requestedQuantity;
-    private Integer availableQuantity;
+    private Integer availableQuantityBeforeReservation;
     private boolean sufficient;
 }

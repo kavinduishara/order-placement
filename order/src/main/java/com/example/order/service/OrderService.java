@@ -1,8 +1,7 @@
 package com.example.order.service;
 
-import com.example.order.dto.OrderDTO;
-import com.example.order.dto.RequestedProductDTO;
-import com.example.order.dto.StockReservationResultDTO;
+import com.example.order.client.InventoryClient;
+import com.example.order.dto.*;
 import com.example.order.enums.OrderStatus;
 import com.example.order.entity.Order;
 import com.example.order.entity.OrderItem;
@@ -18,7 +17,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -28,16 +26,17 @@ public class OrderService {
 
     private final KafkaProducer kafkaProducer;
     private final OrderRepo orderRepo;
+    private final InventoryClient inventoryClient;
 
     @Transactional
-    public OrderDTO addOrder(OrderDTO orderDTO) {
+    public CreateOrderRequest addOrder(CreateOrderRequest createOrderRequest) {
 
         Order order = new Order();
 
-        order.setUserId(orderDTO.getUserId());
+        order.setUserId(createOrderRequest.getUserId());
         order.setStatus(OrderStatus.PENDING);
 
-        List<OrderItem> items = orderDTO.getRequestedProducts()
+        List<OrderItem> items = createOrderRequest.getRequestedProducts()
                 .stream()
                 .map(itemDTO -> {
                     OrderItem item = new OrderItem();
@@ -52,7 +51,7 @@ public class OrderService {
 
         Order savedOrder = orderRepo.save(order);
 
-        List<OrderItemEvent> itemEvents = orderDTO.getRequestedProducts()
+        List<OrderItemEvent> itemEvents = createOrderRequest.getRequestedProducts()
                 .stream()
                 .map(RequestedProductDTO::toEvent)
                 .toList();
@@ -65,11 +64,11 @@ public class OrderService {
 
 
 
-        orderDTO.setOrderId(savedOrder.getId());
-        orderDTO.setOrderStatus(savedOrder.getStatus());
+        createOrderRequest.setOrderId(savedOrder.getId());
+        createOrderRequest.setOrderStatus(savedOrder.getStatus());
         kafkaProducer.sendOrderCreated(event);
 
-        return orderDTO;
+        return createOrderRequest;
     }
 
     @Transactional
@@ -92,38 +91,49 @@ public class OrderService {
     }
 
     @Transactional(readOnly = true)
-    public OrderDTO getOrderById(Long id) {
+    public OrderResponseDTO getOrderById(Long id) {
 
         Order order = orderRepo.findById(id)
                 .orElseThrow(() ->
                         new IllegalArgumentException("Order not found"));
 
-        System.out.println(order.getId());
-
-        List<RequestedProductDTO> requestedProducts = order.getItems()
+        List<Long> productIds = order.getItems()
                 .stream()
-                .map(item -> new RequestedProductDTO(
-                        item.getProductId(),
-                        item.getRequestedQuantity()
-                ))
+                .map(OrderItem::getProductId)
+                .distinct()
                 .toList();
 
-        List<StockReservationResultDTO> reservationResults = order.getItems()
+        List<ProductDTO> products = productIds.isEmpty()
+                ? List.of()
+                : inventoryClient.getProducts(productIds);
+
+        Map<Long, ProductDTO> productDTOMap = products.stream()
+                .collect(Collectors.toMap(
+                        ProductDTO::getId,
+                        Function.identity()
+                ));
+
+        List<OrderItemResponseDTO> items = order.getItems()
                 .stream()
-                .map(item -> new StockReservationResultDTO(
-                        item.getProductId(),
-                        item.getRequestedQuantity(),
-                        item.getAvailableQuantity(),
-                        item.isSufficient()
-                ))
+                .map(item -> {
+                    ProductDTO product = productDTOMap.get(item.getProductId());
+
+                    return new OrderItemResponseDTO(
+                            item.getProductId(),
+                            product != null ? product.getName() : null,
+                            product != null ? product.getUnitPrice() : null,
+                            item.getRequestedQuantity(),
+                            item.getAvailableQuantity(),
+                            item.isSufficient()
+                    );
+                })
                 .toList();
 
-        return new OrderDTO(
+        return new OrderResponseDTO(
                 order.getId(),
                 order.getUserId(),
-                requestedProducts,
                 order.getStatus(),
-                reservationResults
+                items
         );
     }
 }

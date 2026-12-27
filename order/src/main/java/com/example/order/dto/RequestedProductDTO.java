@@ -18,6 +18,8 @@ public class RequestedProductDTO {
     @Positive
     private Integer quantity;
 
+    private ProductDTO productDTO;
+
     public OrderItemEvent toEvent(){
         return new OrderItemEvent(productId,quantity);
     }
