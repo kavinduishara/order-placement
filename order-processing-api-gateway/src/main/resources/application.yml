@@ -2,18 +2,6 @@ spring:
   application:
     name: order-processing-api-gateway
 
-  security:
-    oauth2:
-      client:
-        registration:
-          google:
-            client-id: ${GOOGLE_CLIENT_ID}
-            client-secret: ${GOOGLE_CLIENT_SECRET}
-            scope:
-              - openid
-              - profile
-              - email
-
   cloud:
     gateway:
       server:
@@ -22,9 +10,17 @@ spring:
             - id: order-service
               uri: http://localhost:8082
               predicates:
-                - Path=/api/orders/**
+                - Path=/api/order/**
               filters:
-                - StripPrefix=2
+                - StripPrefix=1
+
+            - id: inventory-service
+              uri: http://localhost:8081
+              predicates:
+                - Path=/api/inventory/**
+              filters:
+                - StripPrefix=1
+
 
 server:
   port: 8080
