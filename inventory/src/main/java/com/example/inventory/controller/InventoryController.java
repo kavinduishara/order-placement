@@ -2,6 +2,7 @@
 package com.example.inventory.controller;
 
 import com.example.inventory.dto.ProductDTO;
+import com.example.inventory.dto.ProductPatchDTO;
 import com.example.inventory.service.InventoryService;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
@@ -29,8 +30,8 @@ public class InventoryController {
     }
 
     @PatchMapping("/patchproducts")
-    public List<ProductDTO> patchProducts(@Valid @RequestBody List<ProductDTO> productDTOs) {
-        return inventoryService.patchProducts(productDTOs);
+    public List<ProductDTO> patchProducts(@Valid @RequestBody List<ProductPatchDTO> products) {
+        return inventoryService.patchProducts(products);
     }
 
     @PostMapping("/getproducts")

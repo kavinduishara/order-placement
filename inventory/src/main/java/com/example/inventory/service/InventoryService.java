@@ -60,19 +60,16 @@ public class InventoryService {
     }
 
     @Transactional
-    public List<ProductDTO> patchProducts(List<ProductDTO> productDTOs) {
-
+    public List<ProductDTO> patchProducts(List<ProductPatchDTO> products) {
         List<Product> updatedProducts = new ArrayList<>();
 
-        for (ProductDTO dto : productDTOs) {
-
+        for (ProductPatchDTO dto : products) {
             Product product = productsRepo.findById(dto.getId())
                     .orElseThrow(() ->
-                            new EntityNotFoundException(
-                                    "Product not found: " + dto.getId()
-                            ));
+                            new EntityNotFoundException("Product not found: " + dto.getId())
+                    );
 
-            if (dto.getName() != null) {
+            if (dto.getName() != null && !dto.getName().isBlank()) {
                 product.setName(dto.getName());
             }
 
@@ -80,8 +77,10 @@ public class InventoryService {
                 product.setUnitPrice(dto.getUnitPrice());
             }
 
-            if (dto.getAvailableQuantity() != null) {
-                product.setAvailableQuantity(product.getAvailableQuantity()+dto.getAvailableQuantity());
+            if (dto.getAddingQuantity() != null) {
+                product.setAvailableQuantity(
+                        product.getAvailableQuantity() + dto.getAddingQuantity()
+                );
             }
 
             updatedProducts.add(product);
@@ -91,6 +90,7 @@ public class InventoryService {
                 .map(Product::toDTO)
                 .toList();
     }
+
 
     // Get all products
     @Transactional(readOnly = true)
