@@ -1,30 +1,85 @@
-version: '3.8'
+x-common-env: &common-env
+  DB_HOST: postgres
+  DB_PORT: 5432
+  KAFKA_HOST: kafka
+  KAFKA_PORT: 9092
+  ORDER_SERVICE: order-service
+  INVENTORY_SERVICE: inventory-service
+  SERVER_PORT: 8080
 
 services:
+  postgres:
+    image: postgres:18
+    container_name: postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: "0000"
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+
+  api-gateway:
+    build: ./order-processing-api-gateway
+    container_name: api-gateway
+    ports:
+      - "8080:8080"
+    environment:
+      <<: *common-env
+    depends_on:
+      - order-service
+      - inventory-service
+
+  order-service:
+    build: ./order
+    container_name: order-service
+    expose:
+      - "8080"
+    environment:
+      <<: *common-env
+      DB_NAME_ORDER: order_db
+      DB_USERNAME: order_user
+      DB_PASSWORD: "order_password"
+    depends_on:
+      - postgres
+      - kafka
+
+  inventory-service:
+    build: ./inventory
+    container_name: inventory-service
+    expose:
+      - "8080"
+    environment:
+      <<: *common-env
+      DB_NAME_INVENTORY: inventory_db
+      DB_USERNAME: inventory_user
+      DB_PASSWORD: "inventory_password"
+    depends_on:
+      - postgres
+      - kafka
+
   kafka:
     image: confluentinc/cp-kafka:7.8.3
     container_name: kafka
     ports:
-      - "9092:9092"
-
+      - "29092:29092"
     environment:
       KAFKA_KRAFT_MODE: 'true'
-
       CLUSTER_ID: '1L6g7nGhU-eAKfL--X25wo'
       KAFKA_NODE_ID: 1
-
       KAFKA_PROCESS_ROLES: broker,controller
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
-
-      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,PLAINTEXT_HOST://0.0.0.0:29092,CONTROLLER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
-
       KAFKA_LOG_DIRS: /tmp/kraft-combined-logs
-
     volumes:
       - kafka_kraft:/var/lib/kafka/data
 
 volumes:
   kafka_kraft:
+  postgres-data:
